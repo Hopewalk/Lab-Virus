@@ -6,7 +6,7 @@ import random
 import time
 
 HOST = "0.0.0.0"
-PORT = 9999
+PORT = 9000
 
 # Reel symbols and a simple payout table
 REELS = [

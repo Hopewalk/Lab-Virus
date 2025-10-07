@@ -1,5 +1,3 @@
-
-
 import socket
 import json
 import threading
@@ -7,16 +5,20 @@ import time
 import sys
 import random
 
-HOST = "172.30.80.221"
-PORT = 9999
+HOST = ""
+PORT = 9000
 
 def recv_loop(sock):
     buf = sock.makefile(mode="r", encoding="utf-8", buffering=1)
     for line in buf:
         try:
             msg = json.loads(line.strip())
-        except:
-            print("<< malformed from server:", line)
+            print("DEBUG received:", msg)  # Add debug logging
+        except json.JSONDecodeError as e:
+            print(f"<< JSON decode error: {e}")
+            continue
+        except Exception as e:
+            print(f"<< Error reading from server: {e}")
             continue
         yield msg
 
@@ -38,12 +40,23 @@ def pretty_spin_animation(result):
 
 def main():
     sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-    sock.connect((HOST, PORT))
+    try:
+        sock.connect((HOST, PORT))
+        print(f"Connected to {HOST}:{PORT}")
+    except ConnectionRefusedError:
+        print("Failed to connect - server may be down")
+        return
+    except Exception as e:
+        print(f"Connection error: {e}")
+        return
+
     sock_file_w = sock.makefile(mode="w", encoding="utf-8", buffering=1)
 
     client_id = f"lab-{random.randint(1000,9999)}"
     hello = {"cmd":"HELLO","client_id":client_id}
+    print("DEBUG sending:", hello)  # Add debug logging
     sock_file_w.write(json.dumps(hello) + "\n")
+    sock_file_w.flush()  # Ensure the message is sent immediately
 
     # Prepare receiver generator
     recv_gen = recv_loop(sock)
@@ -73,7 +86,9 @@ def main():
                 except:
                     bet = 1
             req = {"cmd":"SPIN","bet":bet}
+            print("DEBUG sending:", req)  # Add debug logging
             sock_file_w.write(json.dumps(req) + "\n")
+            sock_file_w.flush()
             # wait server response
             resp = next(recv_gen)
             if resp.get("error"):
@@ -90,7 +105,9 @@ def main():
                 else:
                     print("No win.")
         elif cmd == "balance":
+            print("DEBUG sending: {\"cmd\":\"BALANCE\"}")  # Add debug logging
             sock_file_w.write(json.dumps({"cmd":"BALANCE"}) + "\n")
+            sock_file_w.flush()
             resp = next(recv_gen)
             balance = resp.get("balance", balance)
             print("Balance:", balance)

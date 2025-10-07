@@ -1,65 +1,32 @@
 import socket
-import os
+import pyaudio
+import wave
 
+# ตั้งค่า
 HOST = "0.0.0.0"
-PORT = 9000
+PORT = 5000
+CHUNK = 1024
 
-server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-server.bind((HOST, PORT))
-server.listen(1)
-print(f"[+] Waiting for agent connection on port {PORT}...")
-conn, addr = server.accept()
-print(f"[+] Agent connected from {addr}")
+# เปิดไฟล์เพลง (.wav)
+filename = "song.wav"  # ใช้ไฟล์ .wav จะง่ายที่สุด
+wf = wave.open(filename, "rb")
 
-while True:
-    cmd = input("controller> ").strip()
-    if not cmd:
-        continue
+# เตรียม socket
+s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+s.bind((HOST, PORT))
+s.listen(1)
+print(f"[+] Waiting for connection on port {PORT}...")
 
-    conn.send(cmd.encode())
+conn, addr = s.accept()
+print(f"[+] Client connected from {addr}")
 
-    if cmd.lower() == "exit":
-        print(conn.recv(1024).decode())
-        break
+# ส่งข้อมูลเสียงทีละ chunk
+data = wf.readframes(CHUNK)
+while data:
+    conn.sendall(data)
+    data = wf.readframes(CHUNK)
 
-    elif cmd.lower() == "send_script":
-        path = input("Enter path of script to send: ").strip()
-        if not os.path.exists(path):
-            print("File not found!")
-            continue
-
-        filesize = os.path.getsize(path)
-        conn.send(str(filesize).encode())
-        ack = conn.recv(2)  # OK
-
-        with open(path, "rb") as f:
-            conn.sendall(f.read())
-
-        # รอผลลัพธ์กลับ
-        data = conn.recv(4096).decode()
-        print(f"[+] Script executed. Result:\n{data}")
-
-    elif cmd.lower() == "screenshot":
-        filesize = int(conn.recv(1024).decode())
-        conn.send(b"OK")
-        data = b""
-        received = 0
-        while received < filesize:
-            chunk = conn.recv(4096)
-            if not chunk:
-                break
-            data += chunk
-            received += len(chunk)
-        i = 1
-        while os.path.exists(f"received_{i}.png"):
-            i += 1
-        filename = f"received_{i}.png"
-        with open(filename, "wb") as f:
-            f.write(data)
-        print(f"[+] Screenshot saved as {filename}")
-
-    else:
-        data = conn.recv(4096).decode()
-        print(data)
-
+print("[+] Streaming complete.")
+wf.close()
 conn.close()
+s.close()
